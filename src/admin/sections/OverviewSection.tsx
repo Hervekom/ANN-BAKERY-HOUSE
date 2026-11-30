@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import {
-  Clock,
   FileText,
   FolderTree,
   Image as ImageIcon,
   MessageSquare,
   Package,
   Star,
+  UserX,
 } from 'lucide-react';
 import type { AdminSessionInfo } from '../../lib/auth';
 import {
@@ -14,6 +14,7 @@ import {
   listCategories,
   listMedia,
   listProducts,
+  listProfiles,
   listSiteSettings,
   type AdminReviewSummary,
 } from '../../lib/adminData';
@@ -31,6 +32,7 @@ interface OverviewState {
   media: number;
   settings: number;
   reviews: AdminReviewSummary | null;
+  blockedCustomers: number;
 }
 
 const INITIAL: OverviewState = {
@@ -42,6 +44,7 @@ const INITIAL: OverviewState = {
   media: 0,
   settings: 0,
   reviews: null,
+  blockedCustomers: 0,
 };
 
 export default function OverviewSection({
@@ -56,15 +59,16 @@ export default function OverviewSection({
   useEffect(() => {
     let active = true;
     void (async () => {
-      const [products, categories, reviews, settings, media] = await Promise.all([
+      const [products, categories, reviews, settings, media, profiles] = await Promise.all([
         listProducts(),
         listCategories(),
         countReviewsByStatus(),
         listSiteSettings(),
         listMedia(),
+        listProfiles(),
       ]);
       if (!active) return;
-      const results = [products, categories, reviews, settings, media];
+      const results = [products, categories, reviews, settings, media, profiles];
       const missing = results.some((r) => r.missingRelation);
       setState({
         loading: false,
@@ -75,6 +79,7 @@ export default function OverviewSection({
         media: media.data?.length ?? 0,
         settings: settings.data?.length ?? 0,
         reviews: reviews.data,
+        blockedCustomers: (profiles.data ?? []).filter((p) => p.is_blocked).length,
       });
     })();
     return () => {
@@ -109,18 +114,18 @@ export default function OverviewSection({
           onClick={() => onNavigate('categories')}
         />
         <StatCard
-          icon={Clock}
-          label="Pending reviews"
-          value={state.reviews?.pending ?? 0}
-          hint="Awaiting moderation"
-          highlight={(state.reviews?.pending ?? 0) > 0}
-          onClick={() => onNavigate('reviews')}
-        />
-        <StatCard
           icon={Star}
           label="Published reviews"
           value={state.reviews?.approved ?? 0}
           hint="Visible on the website"
+          onClick={() => onNavigate('reviews')}
+        />
+        <StatCard
+          icon={UserX}
+          label="Blocked customers"
+          value={state.blockedCustomers}
+          hint="Cannot publish reviews"
+          highlight={state.blockedCustomers > 0}
           onClick={() => onNavigate('reviews')}
         />
         <StatCard
@@ -143,11 +148,11 @@ export default function OverviewSection({
         <div className="flex items-start gap-3">
           <MessageSquare className="mt-0.5 h-5 w-5 shrink-0 text-[#3C5826]" aria-hidden="true" />
           <div>
-            <h3 className="font-display text-xl font-bold text-[#111111]">Review moderation</h3>
+            <h3 className="font-display text-xl font-bold text-[#111111]">Customer reviews</h3>
             <p className="mt-1 text-sm leading-relaxed text-[#5C5952]">
               {state.reviews && state.reviews.total > 0
-                ? `${state.reviews.total} review${state.reviews.total === 1 ? '' : 's'} in total — ${state.reviews.pending} pending, ${state.reviews.approved} approved, ${state.reviews.rejected} rejected.`
-                : 'No customer reviews are stored yet.'}
+                ? `${state.reviews.total} review${state.reviews.total === 1 ? '' : 's'} published and visible on the website. Reviews go live immediately — delete any review or block a customer who spams.`
+                : 'No customer reviews are stored yet. New reviews appear on the website the moment they are submitted.'}
             </p>
             <button
               type="button"

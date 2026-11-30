@@ -470,6 +470,10 @@ delete a review, and block a customer who spams.
   per-review **Block / Unblock author** button and a **Blocked customers** panel.
 - `src/components/ReviewsSection.tsx` — customer-facing copy updated
   ("published immediately"), status labels now Pending / Published / Hidden.
+- `src/admin/sections/OverviewSection.tsx` — the dashboard no longer shows a
+  (now always-zero) "Pending reviews" KPI nor "Review moderation" wording;
+  replaced by a **Published reviews** KPI, a **Blocked customers** KPI and a
+  "Customer reviews" card describing instant publishing + delete/block.
 
 **Note:** the DB roles for this feature require migration 006; until it is run,
 review inserts will be refused by RLS (mapped to a friendly message).
