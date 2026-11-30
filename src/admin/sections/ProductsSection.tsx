@@ -523,6 +523,7 @@ export default function ProductsSection({ session }: { session: AdminSessionInfo
                       </label>
                       <div className="flex items-center gap-2">
                         <TextInput
+                          className="min-w-0"
                           value={group.label}
                           placeholder="Group label (e.g. Choose Side)"
                           aria-label={`Variant group ${index + 1} label`}
@@ -551,15 +552,17 @@ export default function ProductsSection({ session }: { session: AdminSessionInfo
                         </button>
                       </div>
                       <div className="mt-3 space-y-3">
-                        <div className="flex items-center gap-2 px-0.5 text-[11px] font-semibold text-[#5C5952]">
-                          <span className="flex-1">Option name</span>
-                          <span className="w-32">Price (₱, optional)</span>
-                          <span className="w-8" aria-hidden="true" />
+                        <div className="grid grid-cols-[minmax(0,1fr)_7rem_2.25rem] items-center gap-2 px-0.5 text-[11px] font-semibold text-[#5C5952]">
+                          <span>Option name</span>
+                          <span>Price (₱)</span>
+                          <span aria-hidden="true" />
                         </div>
                         {group.options.map((opt, optIndex) => (
-                          <div key={optIndex} className="flex items-center gap-2">
+                          <div
+                            key={optIndex}
+                            className="grid grid-cols-[minmax(0,1fr)_7rem_2.25rem] items-center gap-2"
+                          >
                             <TextInput
-                              className="flex-1"
                               value={opt.name}
                               placeholder="Option name (e.g. Small)"
                               aria-label={`Option ${optIndex + 1} name`}
@@ -575,12 +578,11 @@ export default function ProductsSection({ session }: { session: AdminSessionInfo
                               }
                             />
                             <TextInput
-                              className="w-32"
                               type="number"
                               min="0"
                               step="0.01"
                               value={opt.price}
-                              placeholder="Price (opt)"
+                              placeholder="Price"
                               aria-label={`Option ${optIndex + 1} price in PHP`}
                               onChange={(e) =>
                                 setForm((prev) => {

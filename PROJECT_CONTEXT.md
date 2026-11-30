@@ -391,6 +391,26 @@ deleting the currently selected file also clears the field.
 
 ---
 
+## 6.7 FIXED — Variant editor fields were squeezed (2026-11-30)
+
+**Request:** in the admin variant editor (example: Fried Rice), the option
+**name** could not be read clearly, while prices were fine; the fields should be
+resized proportionally, for every product.
+
+**Cause:** `TextInput` always applies a base `w-full`; the option row used
+`flex-1` for the name and `w-32` for the price, so the utility order could let
+`w-full` win and squeeze the name column.
+
+**Change:** in `src/admin/sections/ProductsSection.tsx` the option rows now use a
+proportional grid `grid-cols-[minmax(0,1fr)_7rem_2.25rem]` (name = all remaining
+width, price = fixed, delete = auto), with the header row mirroring the same
+columns ("Option name" / "Price (₱)"). The group-label input also gets `min-w-0`
+so it can shrink on small screens instead of overflowing.
+
+**Verification:** `npm run lint` → 0 errors; `npm run build` → success.
+
+---
+
 ## 7. Ongoing pricing task and progress (unchanged by the cart fix)
 
 **Task:** Make product prices display correctly end to end.
