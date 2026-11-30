@@ -39,15 +39,15 @@ const MY_STATUS_STYLE: Record<
   { label: string; className: string }
 > = {
   pending: {
-    label: 'Pending Moderation',
+    label: 'Pending',
     className: 'border-[#FD8F00]/45 bg-[#FDD364]/25 text-[#111111]',
   },
   approved: {
-    label: 'Approved & Published',
+    label: 'Published',
     className: 'border-[#3C5826]/35 bg-[#3C5826]/12 text-[#3C5826]',
   },
   rejected: {
-    label: 'Not Approved',
+    label: 'Hidden',
     className: 'border-[#AF140B]/30 bg-[#AF140B]/10 text-[#AF140B]',
   },
 };
@@ -96,9 +96,7 @@ export default function ReviewsSection({
       setComment('');
       setProductId('');
       setRating(5);
-      setFormSuccess(
-        'Thank you! Your review has been submitted with Pending status and will appear publicly once approved.',
-      );
+      setFormSuccess('Thank you! Your review is now published on the website.');
       await onRefreshReviews();
     } catch (err) {
       setFormError(
@@ -351,7 +349,7 @@ export default function ReviewsSection({
                   <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-[#5C5952]">
                     <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#FD8F00]" aria-hidden="true" />
                     <span>
-                      New reviews start as <strong>Pending</strong> and become visible publicly after moderation.
+                      Your review is published <strong>immediately</strong> and visible to everyone.
                     </span>
                   </p>
 

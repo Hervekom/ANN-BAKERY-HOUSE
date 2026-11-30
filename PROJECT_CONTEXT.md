@@ -445,6 +445,39 @@ Supabase. The unreferenced legacy Express admin helpers (`apiRequest`,
 
 ---
 
+## 6.9 CHANGED — Reviews publish instantly; admin deletes/blocks instead (2026-11-30)
+
+**Request:** customer reviews must appear on the website **immediately after
+submission** (no a-priori moderation). The admin only needs two reactive tools:
+delete a review, and block a customer who spams.
+
+**Change:**
+- `src/services/api.ts` — `createReview` now inserts directly with
+  `status: 'approved'` (visible at once) and, like `updateReview`, first calls a
+  new `assertNotBlocked()` guard. A blocked account gets a clear message; an
+  RLS rejection is mapped to a friendly one via `reviewErrorMessage()`.
+- `supabase/migrations/006_review_autopublish_and_blocks.sql` (NEW, run manually
+  in Supabase **before** deploying):
+  - `profiles.is_blocked boolean not null default false`.
+  - `profiles_update_admin` policy so admins can toggle the flag.
+  - `current_user_is_blocked()` SECURITY DEFINER helper.
+  - `reviews_insert_own_published` / `reviews_update_own_published` replace the
+    old `*_own_pending` policies: a customer self-publishes as 'approved' and
+    cannot publish/edit while blocked.
+- `src/lib/adminData.ts` — added `listProfiles()` + `setProfileBlocked()` and the
+  `ProfileSummary` type; `src/lib/dbTypes.ts` `ProfileRow` gained `is_blocked`.
+- `src/admin/sections/ReviewsSection.tsx` — defaults to the "All" tab, adds a
+  per-review **Block / Unblock author** button and a **Blocked customers** panel.
+- `src/components/ReviewsSection.tsx` — customer-facing copy updated
+  ("published immediately"), status labels now Pending / Published / Hidden.
+
+**Note:** the DB roles for this feature require migration 006; until it is run,
+review inserts will be refused by RLS (mapped to a friendly message).
+
+**Verification:** `npm run lint` → 0 errors; `npm run build` → success.
+
+---
+
 ## 7. Ongoing pricing task and progress (unchanged by the cart fix)
 
 **Task:** Make product prices display correctly end to end.

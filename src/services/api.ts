@@ -135,10 +135,10 @@ export async function requestPasswordReset(
 // Customer reviews
 // -----------------------------------------------------------------------------
 // Reviews are read and written directly from Supabase (public.reviews). The
-// database RLS enforces the rules: everyone may read approved reviews, and a
-// signed-in customer may insert/update/delete only their own review, always
-// kept as 'pending' until an admin moderates it. The multi-row SELECT policy
-// already adds the "author profile" name via author_name, so no join is needed.
+// database RLS enforces the rules: everyone may read published reviews, and a
+// signed-in customer may insert/update/delete only their own review. New
+// reviews are published immediately ('approved'); admins delete or block
+// spammers after the fact (migration 006).
 
 function toCustomerReview(row: ReviewRow): CustomerReview {
   return {
@@ -153,6 +153,39 @@ function toCustomerReview(row: ReviewRow): CustomerReview {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+/**
+ * Turns a raw PostgREST/RPC error into a message the customer can understand.
+ * In particular, a rejected insert (RLS) means the review could not be
+ * published — typically because the account is blocked or the 006 migration
+ * has not been applied yet.
+ */
+function reviewErrorMessage(error: unknown): string {
+  const message =
+    typeof (error as { message?: unknown })?.message === 'string'
+      ? (error as { message: string }).message
+      : '';
+  if (/row-level security|row level security/i.test(message)) {
+    return 'Your review could not be published. Please try again later or contact the bakery.';
+  }
+  return message || 'Unable to submit your review.';
+}
+
+/**
+ * Refuses the action when the signed-in customer has been blocked by an admin
+ * (anti-spam). Tolerates a missing column so the app still works before the
+ * 006 migration is applied.
+ */
+async function assertNotBlocked(client: SupabaseClient, userId: string): Promise<void> {
+  const { data } = await client
+    .from('profiles')
+    .select('is_blocked')
+    .eq('id', userId)
+    .maybeSingle();
+  if (data && (data as { is_blocked?: boolean }).is_blocked) {
+    throw new Error('Your account is not allowed to publish reviews. Please contact the bakery.');
+  }
 }
 
 /**
@@ -219,6 +252,8 @@ export async function createReview(payload: {
   const { data: { user } } = await client.auth.getUser();
   if (!user) throw new Error('You must be signed in to submit a review.');
 
+  await assertNotBlocked(client, user.id);
+
   const authorName =
     (user.user_metadata?.full_name as string | undefined) ||
     (user.user_metadata?.name as string | undefined) ||
@@ -226,6 +261,9 @@ export async function createReview(payload: {
     'Customer';
   const product = await resolveReviewProduct(client, payload.productId);
 
+  // Reviews are published immediately: inserted directly as 'approved' so they
+  // appear on the website at once (see migration 006). Admins delete or block
+  // after the fact instead of pre-moderating.
   const { data, error } = await client
     .from('reviews')
     .insert({
@@ -235,12 +273,12 @@ export async function createReview(payload: {
       product_id: product.id,
       product_name: product.name,
       comment: payload.comment,
-      status: 'pending',
+      status: 'approved',
     })
     .select('*')
     .single();
 
-  if (error) throw new Error(error.message);
+  if (error) throw new Error(reviewErrorMessage(error));
   return toCustomerReview(data as ReviewRow);
 }
 
@@ -253,10 +291,15 @@ export async function updateReview(
   },
 ): Promise<CustomerReview> {
   const client = requireSupabase();
+  const { data: { user } } = await client.auth.getUser();
+  if (!user) throw new Error('You must be signed in to update a review.');
+
+  await assertNotBlocked(client, user.id);
+
   const product = await resolveReviewProduct(client, payload.productId);
 
-  // Editing resets the review to 'pending' so it is re-moderated (RLS also
-  // forbids a customer from approving their own review).
+  // An edit keeps the review published (status 'approved'); blocked customers
+  // are rejected by RLS.
   const { data, error } = await client
     .from('reviews')
     .update({
@@ -264,7 +307,7 @@ export async function updateReview(
       product_id: product.id,
       product_name: product.name,
       comment: payload.comment,
-      status: 'pending',
+      status: 'approved',
       moderated_by: null,
       moderated_at: null,
     })
@@ -272,12 +315,12 @@ export async function updateReview(
     .select('*')
     .single();
 
-  if (error) throw new Error(error.message);
+  if (error) throw new Error(reviewErrorMessage(error));
   return toCustomerReview(data as ReviewRow);
 }
 
 export async function deleteReview(reviewId: string): Promise<void> {
   const client = requireSupabase();
   const { error } = await client.from('reviews').delete().eq('id', reviewId);
-  if (error) throw new Error(error.message);
+  if (error) throw new Error(reviewErrorMessage(error));
 }

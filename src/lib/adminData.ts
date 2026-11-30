@@ -322,6 +322,45 @@ export function deleteReview(id: string): Promise<DbResult<null>> {
 }
 
 // ---------------------------------------------------------------------------
+// Customer profiles (blocking spammers)
+// ---------------------------------------------------------------------------
+// Reviews publish immediately, so the admin's anti-spam lever is blocking a
+// customer account rather than pre-moderating. These helpers run under the
+// admin session: RLS lets an admin read/update every profile row (see
+// migration 006's `profiles_update_admin` policy).
+
+export interface ProfileSummary {
+  id: string;
+  full_name: string | null;
+  email: string | null;
+  is_blocked: boolean;
+  created_at: string;
+}
+
+export function listProfiles(): Promise<DbResult<ProfileSummary[]>> {
+  return q<ProfileSummary[]>((c) =>
+    c
+      .from('profiles')
+      .select('id, full_name, email, is_blocked, created_at')
+      .order('created_at', { ascending: false }),
+  );
+}
+
+export function setProfileBlocked(
+  id: string,
+  blocked: boolean,
+): Promise<DbResult<ProfileSummary>> {
+  return q<ProfileSummary>((c) =>
+    c
+      .from('profiles')
+      .update({ is_blocked: blocked })
+      .eq('id', id)
+      .select('id, full_name, email, is_blocked, created_at')
+      .single(),
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Site settings (public editable content)
 // ---------------------------------------------------------------------------
 
