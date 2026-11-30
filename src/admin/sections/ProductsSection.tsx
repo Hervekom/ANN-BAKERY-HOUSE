@@ -517,6 +517,10 @@ export default function ProductsSection({ session }: { session: AdminSessionInfo
                 <div className="mt-3 space-y-3">
                   {form.groups.map((group, index) => (
                     <div key={index} className="rounded-lg border border-[#E8DFC8] bg-[#FFFDF9] p-3">
+                      <label className="mb-1 block text-xs font-semibold text-[#111111]">
+                        Group label{' '}
+                        <span className="font-normal text-[#5C5952]">(e.g. Choose Side)</span>
+                      </label>
                       <div className="flex items-center gap-2">
                         <TextInput
                           value={group.label}
@@ -546,13 +550,19 @@ export default function ProductsSection({ session }: { session: AdminSessionInfo
                           <Trash2 className="h-4 w-4" aria-hidden="true" />
                         </button>
                       </div>
-                      <div className="space-y-3">
+                      <div className="mt-3 space-y-3">
+                        <div className="flex items-center gap-2 px-0.5 text-[11px] font-semibold text-[#5C5952]">
+                          <span className="flex-1">Option name</span>
+                          <span className="w-32">Price (₱, optional)</span>
+                          <span className="w-8" aria-hidden="true" />
+                        </div>
                         {group.options.map((opt, optIndex) => (
                           <div key={optIndex} className="flex items-center gap-2">
                             <TextInput
                               className="flex-1"
                               value={opt.name}
                               placeholder="Option name (e.g. Small)"
+                              aria-label={`Option ${optIndex + 1} name`}
                               onChange={(e) =>
                                 setForm((prev) => {
                                   if (!prev) return prev;
@@ -571,6 +581,7 @@ export default function ProductsSection({ session }: { session: AdminSessionInfo
                               step="0.01"
                               value={opt.price}
                               placeholder="Price (opt)"
+                              aria-label={`Option ${optIndex + 1} price in PHP`}
                               onChange={(e) =>
                                 setForm((prev) => {
                                   if (!prev) return prev;

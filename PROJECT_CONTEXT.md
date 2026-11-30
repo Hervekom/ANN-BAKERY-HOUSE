@@ -358,6 +358,39 @@ The card/modal headline price already follows the selected option via
 
 ---
 
+## 6.6 FIXED — Stale images, hidden variant labels, no image deletion (2026-11-30)
+
+**Request:** three issues — (1) opening a dish briefly showed the old/default image
+before the correct one appeared; (2) in the admin product editor the variant fields
+only had placeholders, so the entered labels were not visible; (3) there was no
+findable way to delete an uploaded image from the media library.
+
+**Change 1 — correct images on first paint.**
+`src/lib/content.ts` now persists the last live Supabase content in
+`localStorage` (`ann_bakery_public_content_v2`) after every successful load, and
+exposes `cachedPublicContent()` which returns it with image paths re-resolved for
+the current build. `src/hooks/usePublicContent.ts` seeds its initial state from
+that cache (falling back to the bundled content), so a returning visitor sees the
+real uploaded images immediately instead of a flash of the bundled defaults.
+`src/components/DishModal.tsx` also keys the image (`key={item.id}`) so switching
+dishes never reuses the previous image node.
+
+**Change 2 — visible variant labels.**
+`src/admin/sections/ProductsSection.tsx` variant editor now shows visible labels:
+"Group label", and a column header row "Option name" / "Price (₱, optional)" above
+the option rows, plus `aria-label`s on the option name and price inputs.
+
+**Change 3 — delete uploaded images.**
+`src/admin/sections/MediaSection.tsx` delete button now carries a visible "Delete"
+label (was icon-only) and uses 40 px touch targets. The "Choose existing image"
+picker in `src/admin/ImageField.tsx` gained a per-image delete control (with
+confirmation) so unwanted uploads can be removed without leaving the product form;
+deleting the currently selected file also clears the field.
+
+**Verification:** `npm run lint` → 0 errors; `npm run build` → success.
+
+---
+
 ## 7. Ongoing pricing task and progress (unchanged by the cart fix)
 
 **Task:** Make product prices display correctly end to end.

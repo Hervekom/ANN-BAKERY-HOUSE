@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react';
 import { MenuItem } from '../data/menu';
-import { SiteSettings, loadPublicContent, staticPublicContent } from '../lib/content';
+import {
+  SiteSettings,
+  cachedPublicContent,
+  loadPublicContent,
+  staticPublicContent,
+} from '../lib/content';
 
 /**
  * Loads the public website content (settings, products, categories).
@@ -21,7 +26,9 @@ export interface UsePublicContent {
 
 export function usePublicContent(): UsePublicContent {
   const [content, setContent] = useState<UsePublicContent>(() => ({
-    ...staticPublicContent(),
+    // Paint the last live content instantly when available so the correct
+    // images show on the first frame, instead of the bundled defaults.
+    ...(cachedPublicContent() ?? staticPublicContent()),
     loading: true,
   }));
 

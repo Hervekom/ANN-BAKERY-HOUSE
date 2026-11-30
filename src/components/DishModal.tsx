@@ -81,6 +81,7 @@ export default function DishModal({
         <div className="aspect-[4/3] w-full overflow-hidden bg-[#F2EBDC]">
           {!imgError ? (
             <img
+              key={item.id}
               src={item.image}
               alt={item.name}
               referrerPolicy="no-referrer"

@@ -326,7 +326,7 @@ export default function MediaSection({ session }: { session: AdminSessionInfo })
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       <Button
                         variant="secondary"
-                        className="min-h-[34px] px-2.5 text-xs"
+                        className="min-h-[40px] px-3 text-xs"
                         onClick={() => void handleCopy(item)}
                       >
                         <Copy className="h-3.5 w-3.5" aria-hidden="true" />
@@ -334,7 +334,7 @@ export default function MediaSection({ session }: { session: AdminSessionInfo })
                       </Button>
                       <Button
                         variant="secondary"
-                        className="min-h-[34px] px-2.5 text-xs"
+                        className="min-h-[40px] px-3 text-xs"
                         disabled={replacing}
                         onClick={() => openReplace(item)}
                         title="Replace this image (keeps the same URL)"
@@ -344,7 +344,7 @@ export default function MediaSection({ session }: { session: AdminSessionInfo })
                       </Button>
                       <Button
                         variant="danger"
-                        className="min-h-[34px] px-2.5 text-xs"
+                        className="min-h-[40px] px-3 text-xs"
                         disabled={isUsed}
                         onClick={() => void handleDelete(item)}
                         title={
@@ -354,6 +354,7 @@ export default function MediaSection({ session }: { session: AdminSessionInfo })
                         }
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        Delete
                       </Button>
                     </div>
                   </div>

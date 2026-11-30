@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { Image as ImageIcon, Trash2, Upload } from 'lucide-react';
-import { listMedia, uploadMedia, type MediaObject } from '../lib/adminData';
+import { deleteMedia, listMedia, uploadMedia, type MediaObject } from '../lib/adminData';
 import { resolveImagePath } from '../lib/content';
 import { slugify } from '../lib/format';
 import { ErrorNotice } from './notices';
@@ -84,6 +84,24 @@ export default function ImageField({
     onChange(item.publicUrl);
     setSuccess('Existing image selected. Save your changes to apply it.');
     setPickerOpen(false);
+  };
+
+  /** Removes a file from the media library so unwanted uploads don't pile up. */
+  const handleDeleteMedia = async (item: MediaObject) => {
+    if (!window.confirm(`Delete "${item.name}" from the media library? This cannot be undone.`)) {
+      return;
+    }
+    setError(null);
+    setSuccess(null);
+    const result = await deleteMedia(item.path);
+    if (result.error) {
+      setError(result.error);
+      return;
+    }
+    if (value === item.publicUrl) onChange('');
+    setSuccess(`Deleted “${item.name}”.`);
+    const listed = await listMedia(folder);
+    if (listed.data) setMedia(listed.data);
   };
 
   return (
@@ -194,24 +212,39 @@ export default function ImageField({
           ) : (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {media.map((item) => (
-                <button
+                <div
                   key={item.path}
-                  type="button"
-                  onClick={() => chooseExisting(item)}
-                  className={`overflow-hidden rounded-lg border bg-[#FAF6EE] text-left hover:border-[#FD8F00] ${
-                    value === item.publicUrl ? 'border-[#AF140B] ring-2 ring-[#AF140B]/30' : 'border-[#E8DFC8]'
+                  className={`relative overflow-hidden rounded-lg border bg-[#FAF6EE] ${
+                    value === item.publicUrl
+                      ? 'border-[#AF140B] ring-2 ring-[#AF140B]/30'
+                      : 'border-[#E8DFC8]'
                   }`}
                 >
-                  <img
-                    src={item.publicUrl}
-                    alt={item.name}
-                    referrerPolicy="no-referrer"
-                    className="h-24 w-full object-cover"
-                  />
-                  <span className="block truncate px-2 py-1.5 text-[11px] text-[#5C5952]">
-                    {item.name}
-                  </span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => chooseExisting(item)}
+                    className="block w-full text-left hover:opacity-95"
+                  >
+                    <img
+                      src={item.publicUrl}
+                      alt={item.name}
+                      referrerPolicy="no-referrer"
+                      className="h-24 w-full object-cover"
+                    />
+                    <span className="block truncate px-2 py-1.5 text-[11px] text-[#5C5952]">
+                      {item.name}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Delete ${item.name}`}
+                    title="Delete from media library"
+                    onClick={() => void handleDeleteMedia(item)}
+                    className="absolute right-1.5 top-1.5 inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#FFFDF9]/70 bg-[#AF140B]/90 text-[#FFFDF9] shadow-sm transition-colors hover:bg-[#7E22CE]"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
               ))}
             </div>
           )}

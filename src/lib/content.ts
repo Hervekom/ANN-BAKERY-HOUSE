@@ -200,6 +200,51 @@ export function staticPublicContent(): PublicContentResult {
   return withResolvedImages(staticResult());
 }
 
+/**
+ * Cache key for the last live content. Without it the site would flash the
+ * bundled default images for a split second before the live content arrives;
+ * persisting the last Supabase response lets a returning visitor see the real,
+ * uploaded images on the very first frame.
+ */
+const CONTENT_CACHE_KEY = 'ann_bakery_public_content_v2';
+
+/**
+ * The last successful Supabase content persisted in this browser, with its
+ * image paths re-resolved against the current build. Returns null when nothing
+ * valid has been cached yet, so callers can fall back to the bundled content.
+ */
+export function cachedPublicContent(): PublicContentResult | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(CONTENT_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PublicContentResult;
+    if (
+      !parsed ||
+      !isRecord(parsed.settings) ||
+      !Array.isArray(parsed.items) ||
+      !Array.isArray(parsed.categories)
+    ) {
+      return null;
+    }
+    // Re-resolve so legacy bundled references keep their fresh hashed URLs
+    // after a redeploy (uploaded Storage URLs pass through unchanged).
+    return withResolvedImages({ ...parsed, source: 'supabase' });
+  } catch {
+    return null;
+  }
+}
+
+/** Persists the latest Supabase content so the next visit can paint it instantly. */
+function writeCachedContent(raw: PublicContentResult): void {
+  if (typeof window === 'undefined' || raw.source !== 'supabase') return;
+  try {
+    window.localStorage.setItem(CONTENT_CACHE_KEY, JSON.stringify(raw));
+  } catch {
+    // Storage unavailable (private mode / quota exceeded) — the site still works.
+  }
+}
+
 function toMenuItem(
   product: ProductRow & { product_options: ProductOptionRow[] | null },
   categoryName: string,
@@ -271,12 +316,15 @@ export async function loadPublicContent(): Promise<PublicContentResult> {
 
     const isLive = !settingsRes.error || categories !== null || products !== null;
 
-    return withResolvedImages({
+    const raw: PublicContentResult = {
       settings,
       items,
       categories: categories ? categories.map((c) => c.name) : MENU_CATEGORIES,
       source: isLive ? 'supabase' : 'static',
-    });
+    };
+    // Remember the live content so the next visit paints real images instantly.
+    writeCachedContent(raw);
+    return withResolvedImages(raw);
   } catch {
     return staticPublicContent();
   }
