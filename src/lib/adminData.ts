@@ -1,5 +1,7 @@
 import { requireSupabase, supabase } from './supabase';
 import {
+  AdminActivityAction,
+  AdminActivityLogRow,
   CategoryRow,
   OrderRow,
   OrderStatus,
@@ -489,4 +491,37 @@ export function storagePathFromUrl(url: string): string | null {
   const index = url.indexOf(marker);
   if (index === -1) return null;
   return decodeURIComponent(url.slice(index + marker.length).split('?')[0]);
+}
+
+// ---------------------------------------------------------------------------
+// Administrator activity log (audit trail)
+// ---------------------------------------------------------------------------
+// Read-only view over public.admin_activity_log. The table is written solely by
+// database triggers (migration 007), so nothing here ever mutates it.
+
+export interface ActivityLogFilters {
+  actorId?: string | null;
+  actorEmail?: string | null;
+  action?: AdminActivityAction | 'all';
+  entityType?: string | 'all';
+  limit?: number;
+}
+
+export function listActivityLog(
+  filters: ActivityLogFilters = {},
+): Promise<DbResult<AdminActivityLogRow[]>> {
+  return q<AdminActivityLogRow[]>((c) => {
+    let request = c
+      .from('admin_activity_log')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(filters.limit ?? 300);
+    if (filters.actorId) request = request.eq('actor_id', filters.actorId);
+    else if (filters.actorEmail) request = request.eq('actor_email', filters.actorEmail);
+    if (filters.action && filters.action !== 'all') request = request.eq('action', filters.action);
+    if (filters.entityType && filters.entityType !== 'all') {
+      request = request.eq('entity_type', filters.entityType);
+    }
+    return request;
+  });
 }

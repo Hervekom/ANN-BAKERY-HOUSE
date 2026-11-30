@@ -98,14 +98,19 @@ public website.
     service-role/secret key in frontend code)
 - These must also be set in **Vercel → Project → Settings → Environment Variables**;
   Vite bakes them in at build time, so a redeploy is required after changing them.
-- **Migrations 001–005 have been applied** to the live project:
+- **Migrations 001–006 have been applied** to the live project:
   - `001_initial_schema.sql` — tables, `updated_at` triggers, auth trigger
   - `002_rls_policies.sql` — Row Level Security + `public.is_admin()`
   - `003_storage_policies.sql` — storage bucket policies
   - `004_orders.sql` — `orders` / `order_items` + `place_order` RPC
   - `005_variant_pricing.sql` — adds `product_options.price_php` and makes
     `place_order` variant-aware
+  - `006_review_autopublish_and_blocks.sql` — `profiles.is_blocked`, instant
+    review publishing, admin block/delete tooling
   - plus `seed.sql` (initial content)
+- **Migration 007 is prepared and must be run manually** by the owner in the
+  Supabase SQL editor (`007_admin_activity_log.sql`): the administrator activity
+  log (table + triggers + RLS). Read-only for clients; written only by triggers.
 - Storage bucket: `ann-bakery-assets` (public read, admin write; JPEG/PNG/WebP/AVIF,
   5 MB max).
 - Admin authorization relies **only** on the JWT claim `app_metadata.role = 'admin'`
@@ -477,6 +482,52 @@ delete a review, and block a customer who spams.
 
 **Note:** the DB roles for this feature require migration 006; until it is run,
 review inserts will be refused by RLS (mapped to a friendly message).
+
+**Verification:** `npm run lint` → 0 errors; `npm run build` → success.
+
+---
+
+## 6.10 ADDED — Administrator activity log / audit trail (2026-11-30)
+
+**Request:** an admin dashboard reporting exactly what each administrator did on
+the site, so that if someone deletes something they cannot shift the blame onto
+another person. Agreed scope: **content + reviews + customers (blocking) + orders**
+(method: database triggers — tamper-proof).
+
+**Design (why triggers, not the browser):** the log is written **only by
+PostgreSQL triggers**, which capture the real actor from the signed JWT
+(`auth.jwt()`). A client — even a signed-in admin — cannot forge, skip or rewrite
+an entry. The log table is append-only for clients: RLS grants SELECT to admins
+and provides **no** insert/update/delete policy; the SECURITY DEFINER trigger
+writes as the table owner.
+
+**Change:**
+- `supabase/migrations/007_admin_activity_log.sql` (NEW, run manually **before**
+  deploying):
+  - table `public.admin_activity_log` (`actor_id`, `actor_email`, `action`,
+    `entity_type`, `entity_id`, `entity_label`, `details` jsonb, `created_at`).
+  - `public.log_admin_activity()` — generic SECURITY DEFINER trigger function
+    (search_path pinned). It records only `public.is_admin()` actors, derives a
+    best-effort label from the row, stores before/after for inserts & deletes and
+    only the changed columns for updates, and ignores no-op updates. A guard
+    restricts the storage trigger to the `ann-bakery-assets` bucket.
+  - triggers attached to `categories`, `products`, `product_options`,
+    `site_settings`, `reviews`, `profiles`, `orders`, `order_items` and
+    `storage.objects` (the last wrapped in a DO block so an under-privileged role
+    cannot abort the migration).
+  - RLS: `admin_activity_log_select_admin` (SELECT for admins only); SQL-level
+    write grants revoked from `anon`/`authenticated`.
+- `src/lib/dbTypes.ts` — added `AdminActivityAction` and `AdminActivityLogRow`.
+- `src/lib/adminData.ts` — added `listActivityLog(filters)` + `ActivityLogFilters`
+  (read-only; nothing mutates the table from the client).
+- `src/admin/sections/ActivityLogSection.tsx` (NEW) — filters (admin / action /
+  entity), a **Report by admin** banner (totals + deletions per admin, the current
+  admin marked "(you)") and the chronological entry list with colour-coded action
+  badges (Deleted in red).
+- `src/admin/AdminDashboard.tsx` — new **Activity Log** nav entry + section wiring.
+
+**Note:** the section shows a setup notice until migration 007 is applied;
+nothing else in the app depends on it.
 
 **Verification:** `npm run lint` → 0 errors; `npm run build` → success.
 

@@ -119,9 +119,26 @@ export interface ProfileRow {
   id: string;
   full_name: string | null;
   email: string | null;
-  is_blocked: boolean;
   created_at: string;
   updated_at: string;
+}
+
+export type AdminActivityAction = 'insert' | 'update' | 'delete';
+
+/**
+ * One row of the administrator audit trail (see 007_admin_activity_log.sql).
+ * Written only by database triggers; read-only from the dashboard.
+ */
+export interface AdminActivityLogRow {
+  id: string;
+  actor_id: string | null;
+  actor_email: string | null;
+  action: AdminActivityAction;
+  entity_type: string;
+  entity_id: string | null;
+  entity_label: string | null;
+  details: Record<string, unknown> | null;
+  created_at: string;
 }
 
 export interface LegacyCustomerRow {

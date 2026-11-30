@@ -5,6 +5,7 @@ import {
   ExternalLink,
   FileText,
   FolderTree,
+  History,
   Image as ImageIcon,
   LayoutDashboard,
   LogOut,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 import BrandLogo from '../components/BrandLogo';
 import { signOutAdmin, type AdminSessionInfo } from '../lib/auth';
+import ActivityLogSection from './sections/ActivityLogSection';
 import AnalyticsSection from './sections/AnalyticsSection';
 import CategoriesSection from './sections/CategoriesSection';
 import ContentSection from './sections/ContentSection';
@@ -36,7 +38,8 @@ type SectionId =
   | 'reviews'
   | 'content'
   | 'settings'
-  | 'media';
+  | 'media'
+  | 'activity';
 
 interface NavItem {
   id: SectionId;
@@ -54,6 +57,7 @@ const NAV: NavItem[] = [
   { id: 'content', label: 'Website Content', icon: FileText },
   { id: 'settings', label: 'Business Settings', icon: SettingsIcon },
   { id: 'media', label: 'Media Library', icon: ImageIcon },
+  { id: 'activity', label: 'Activity Log', icon: History },
 ];
 
 /**
@@ -203,6 +207,7 @@ export default function AdminDashboard({ session }: { session: AdminSessionInfo 
           {active === 'content' && <ContentSection session={session} />}
           {active === 'settings' && <SettingsSection session={session} />}
           {active === 'media' && <MediaSection session={session} />}
+          {active === 'activity' && <ActivityLogSection session={session} />}
         </main>
       </div>
     </div>
