@@ -411,6 +411,40 @@ so it can shrink on small screens instead of overflowing.
 
 ---
 
+## 6.8 FIXED — Customer reviews failed with "try again later" (2026-11-30)
+
+**Request:** submitting a customer review always failed with a generic
+"could not be submitted, please try again later" message.
+
+**Cause:** the customer review functions in `src/services/api.ts`
+(`fetchApprovedReviews`, `fetchMyReviews`, `createReview`, `updateReview`,
+`deleteReview`) called the legacy Express backend (`/api/reviews`, …) through a
+memory-token `apiRequest` helper. That backend lives in `server.ts`, which is
+**not** deployed: `vercel.json` only contains SPA rewrites, so every `/api/*`
+call returns the `index.html` fallback instead of JSON → the request "fails".
+
+**Change:** rewrote `src/services/api.ts` so the reviews read/write
+`public.reviews` **directly through Supabase**, matching the RLS policies
+already in place:
+- `fetchApprovedReviews` / `fetchMyReviews` → `select` on `reviews`.
+- `createReview` → `insert` with `status: 'pending'` and a
+  `product_name` snapshot resolved from the product `slug`.
+- `updateReview` → `update` resetting `status: 'pending'` (and clearing
+  `moderated_by` / `moderated_at`) so edits are re-moderated.
+- `deleteReview` → `delete` (RLS restricts to the author or an admin).
+
+The auth functions (register/login/reset/update/password) were kept unchanged on
+Supabase. The unreferenced legacy Express admin helpers (`apiRequest`,
+`*AdminToken`, `fetchAdminStatus`, `bootstrapAdminPasscode`,
+`loginAdminModerator`, `fetchAdminReviews`, `moderateAdminReview`,
+`deleteAdminReview`) were removed — the admin already used Supabase via
+`src/lib/adminData.ts`. Public signatures used by `ReviewsSection.tsx` and
+`App.tsx` are unchanged (verified by grep).
+
+**Verification:** `npm run lint` → 0 errors; `npm run build` → success.
+
+---
+
 ## 7. Ongoing pricing task and progress (unchanged by the cart fix)
 
 **Task:** Make product prices display correctly end to end.

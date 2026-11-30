@@ -1,18 +1,7 @@
-import {
-  AdminReviewsResponse,
-  AdminStatusResponse,
-  CustomerReview,
-  CustomerUser,
-  PublicReviewsResponse,
-  ReviewStatus,
-} from '../types/account';
-import { supabase } from '../lib/supabase';
-
-// Keep Bearer tokens exclusively in JS memory (never in localStorage or sessionStorage).
-// NOTE: For Supabase Auth, the client handles the session. These tokens are kept
-// for compatibility with any remaining legacy /api endpoints.
-let customerToken: string | null = null;
-let adminToken: string | null = null;
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { CustomerReview, CustomerUser, PublicReviewsResponse } from '../types/account';
+import { ReviewRow } from '../lib/dbTypes';
+import { requireSupabase, supabase } from '../lib/supabase';
 
 function toCustomerUser(user: any, profile?: any): CustomerUser {
   return {
@@ -22,56 +11,6 @@ function toCustomerUser(user: any, profile?: any): CustomerUser {
     role: (user.app_metadata?.role as any) || 'customer',
     createdAt: user.created_at,
   };
-}
-
-async function apiRequest<T>(
-  path: string,
-  options: RequestInit = {},
-  tokenKind: 'none' | 'customer' | 'admin' = 'none',
-): Promise<T> {
-  // If we are using Supabase, we should ideally get the session token here.
-  // For now, we preserve the legacy memory-token behavior to avoid breaking
-  // the admin moderator or reviews endpoints if they still rely on server.ts.
-  const headers = new Headers(options.headers);
-  if (options.body && !headers.has('Content-Type')) {
-    headers.set('Content-Type', 'application/json');
-  }
-
-  const token =
-    tokenKind === 'customer' ? customerToken : tokenKind === 'admin' ? adminToken : null;
-  if (token) {
-    headers.set('Authorization', `Bearer ${token}`);
-  }
-
-  const response = await fetch(path, {
-    ...options,
-    headers,
-  });
-
-  let data: unknown = null;
-  try {
-    data = await response.json();
-  } catch {
-    data = null;
-  }
-
-  if (!response.ok) {
-    const message =
-      data && typeof data === 'object' && 'error' in data && typeof (data as { error: unknown }).error === 'string'
-        ? (data as { error: string }).error
-        : 'Request could not be completed. Please try again.';
-    throw new Error(message);
-  }
-
-  return data as T;
-}
-
-export function clearCustomerToken(): void {
-  customerToken = null;
-}
-
-export function clearAdminToken(): void {
-  adminToken = null;
 }
 
 export async function registerCustomer(payload: {
@@ -128,7 +67,6 @@ export async function logoutCustomer(): Promise<void> {
   if (!supabase) return;
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
-  customerToken = null;
 }
 
 export async function updateCustomerProfile(name: string): Promise<CustomerUser> {
@@ -193,18 +131,83 @@ export async function requestPasswordReset(
   };
 }
 
+// -----------------------------------------------------------------------------
+// Customer reviews
+// -----------------------------------------------------------------------------
+// Reviews are read and written directly from Supabase (public.reviews). The
+// database RLS enforces the rules: everyone may read approved reviews, and a
+// signed-in customer may insert/update/delete only their own review, always
+// kept as 'pending' until an admin moderates it. The multi-row SELECT policy
+// already adds the "author profile" name via author_name, so no join is needed.
+
+function toCustomerReview(row: ReviewRow): CustomerReview {
+  return {
+    id: row.id,
+    userId: row.user_id ?? row.legacy_author_id ?? '',
+    authorName: row.author_name,
+    rating: row.rating,
+    productId: row.product_id,
+    productName: row.product_name,
+    comment: row.comment,
+    status: row.status,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+/**
+ * Resolves a menu slug (as sent by the review form) to the matching product row
+ * so the review keeps a real foreign key and a human-readable name snapshot.
+ * Returns nulls when the product cannot be found (the column is nullable).
+ */
+async function resolveReviewProduct(
+  client: SupabaseClient,
+  slug: string | null,
+): Promise<{ id: string | null; name: string | null }> {
+  if (!slug) return { id: null, name: null };
+  const { data } = await client
+    .from('products')
+    .select('id, name')
+    .eq('slug', slug)
+    .maybeSingle();
+  return data
+    ? { id: data.id as string, name: data.name as string }
+    : { id: null, name: null };
+}
+
 export async function fetchApprovedReviews(): Promise<PublicReviewsResponse> {
-  return apiRequest<PublicReviewsResponse>('/api/reviews');
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('reviews')
+    .select('*')
+    .eq('status', 'approved')
+    .order('created_at', { ascending: false });
+
+  if (error) throw new Error(error.message);
+
+  const reviews = (data as ReviewRow[]).map(toCustomerReview);
+  const approvedCount = reviews.length;
+  const averageRating =
+    approvedCount > 0
+      ? reviews.reduce((sum, review) => sum + review.rating, 0) / approvedCount
+      : null;
+
+  return { reviews, stats: { approvedCount, averageRating } };
 }
 
 export async function fetchMyReviews(): Promise<CustomerReview[]> {
-  if (!customerToken) return [];
-  const result = await apiRequest<{ reviews: CustomerReview[] }>(
-    '/api/reviews/mine',
-    {},
-    'customer',
-  );
-  return result.reviews;
+  if (!supabase) return [];
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return [];
+
+  const { data, error } = await supabase
+    .from('reviews')
+    .select('*')
+    .eq('user_id', user.id)
+    .order('created_at', { ascending: false });
+
+  if (error) throw new Error(error.message);
+  return (data as ReviewRow[]).map(toCustomerReview);
 }
 
 export async function createReview(payload: {
@@ -212,15 +215,33 @@ export async function createReview(payload: {
   productId: string | null;
   comment: string;
 }): Promise<CustomerReview> {
-  const result = await apiRequest<{ review: CustomerReview }>(
-    '/api/reviews',
-    {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    },
-    'customer',
-  );
-  return result.review;
+  const client = requireSupabase();
+  const { data: { user } } = await client.auth.getUser();
+  if (!user) throw new Error('You must be signed in to submit a review.');
+
+  const authorName =
+    (user.user_metadata?.full_name as string | undefined) ||
+    (user.user_metadata?.name as string | undefined) ||
+    user.email ||
+    'Customer';
+  const product = await resolveReviewProduct(client, payload.productId);
+
+  const { data, error } = await client
+    .from('reviews')
+    .insert({
+      user_id: user.id,
+      author_name: authorName,
+      rating: payload.rating,
+      product_id: product.id,
+      product_name: product.name,
+      comment: payload.comment,
+      status: 'pending',
+    })
+    .select('*')
+    .single();
+
+  if (error) throw new Error(error.message);
+  return toCustomerReview(data as ReviewRow);
 }
 
 export async function updateReview(
@@ -231,76 +252,32 @@ export async function updateReview(
     comment: string;
   },
 ): Promise<CustomerReview> {
-  const result = await apiRequest<{ review: CustomerReview }>(
-    `/api/reviews/${encodeURIComponent(reviewId)}`,
-    {
-      method: 'PATCH',
-      body: JSON.stringify(payload),
-    },
-    'customer',
-  );
-  return result.review;
+  const client = requireSupabase();
+  const product = await resolveReviewProduct(client, payload.productId);
+
+  // Editing resets the review to 'pending' so it is re-moderated (RLS also
+  // forbids a customer from approving their own review).
+  const { data, error } = await client
+    .from('reviews')
+    .update({
+      rating: payload.rating,
+      product_id: product.id,
+      product_name: product.name,
+      comment: payload.comment,
+      status: 'pending',
+      moderated_by: null,
+      moderated_at: null,
+    })
+    .eq('id', reviewId)
+    .select('*')
+    .single();
+
+  if (error) throw new Error(error.message);
+  return toCustomerReview(data as ReviewRow);
 }
 
 export async function deleteReview(reviewId: string): Promise<void> {
-  await apiRequest<{ ok: boolean }>(
-    `/api/reviews/${encodeURIComponent(reviewId)}`,
-    { method: 'DELETE' },
-    'customer',
-  );
-}
-
-export async function fetchAdminStatus(): Promise<AdminStatusResponse> {
-  return apiRequest<AdminStatusResponse>('/api/admin/status', {}, 'admin');
-}
-
-export async function bootstrapAdminPasscode(payload: {
-  passcode: string;
-  confirmPasscode: string;
-}): Promise<void> {
-  const result = await apiRequest<{ token: string }>('/api/admin/bootstrap', {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  });
-  adminToken = result.token;
-}
-
-export async function loginAdminModerator(passcode: string): Promise<void> {
-  const result = await apiRequest<{ token: string }>('/api/admin/login', {
-    method: 'POST',
-    body: JSON.stringify({ passcode }),
-  });
-  adminToken = result.token;
-}
-
-export async function fetchAdminReviews(
-  status: 'all' | ReviewStatus = 'all',
-): Promise<AdminReviewsResponse> {
-  return apiRequest<AdminReviewsResponse>(
-    `/api/admin/reviews?status=${encodeURIComponent(status)}`,
-    {},
-    'admin',
-  );
-}
-
-export async function moderateAdminReview(
-  reviewId: string,
-  status: ReviewStatus,
-): Promise<void> {
-  await apiRequest(
-    `/api/admin/reviews/${encodeURIComponent(reviewId)}/status`,
-    {
-      method: 'PATCH',
-      body: JSON.stringify({ status }),
-    },
-    'admin',
-  );
-}
-
-export async function deleteAdminReview(reviewId: string): Promise<void> {
-  await apiRequest(
-    `/api/admin/reviews/${encodeURIComponent(reviewId)}`,
-    { method: 'DELETE' },
-    'admin',
-  );
+  const client = requireSupabase();
+  const { error } = await client.from('reviews').delete().eq('id', reviewId);
+  if (error) throw new Error(error.message);
 }
