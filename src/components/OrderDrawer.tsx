@@ -51,6 +51,8 @@ interface OrderDrawerProps {
   ) => void;
   onClearSavedOrder: () => void;
   whatsappDigits?: string;
+  businessName?: string;
+  pickupAddress?: string;
 }
 
 function formatSavedTime(isoString: string): string {
@@ -80,6 +82,8 @@ export default function OrderDrawer({
   onRecordOrder,
   onClearSavedOrder,
   whatsappDigits,
+  businessName,
+  pickupAddress,
 }: OrderDrawerProps) {
   const [customerName, setCustomerName] = useState(defaultCustomerName ?? '');
   const [customerPhone, setCustomerPhone] = useState('');
@@ -152,7 +156,7 @@ export default function OrderDrawer({
   if (!open) return null;
 
   const buildMessage = (reference?: string): string => {
-    const lines: string[] = [`Hello ${BUSINESS_INFO.name}!`, ''];
+    const lines: string[] = [`Hello ${businessName || BUSINESS_INFO.name}!`, ''];
     if (reference) {
       lines.push(`Order reference: ${reference}`);
       lines.push('I would like to confirm this order.');
@@ -180,7 +184,7 @@ export default function OrderDrawer({
     if (arrangement) {
       const arrangementText =
         arrangement === 'Pickup'
-          ? `Pickup at ${BUSINESS_INFO.address} (subject to confirmation)`
+          ? `Pickup at ${pickupAddress || BUSINESS_INFO.address} (subject to confirmation)`
           : 'Delivery (subject to availability and confirmation by ANN BAKERY HOUSE)';
       lines.push('', `Preferred arrangement: ${arrangementText}`);
     }
@@ -627,7 +631,7 @@ export default function OrderDrawer({
 
                   <div className="flex flex-wrap items-center gap-2">
                     <a
-                      href={lastSavedOrder.url}
+                      href={buildWhatsAppUrl(lastSavedOrder.message, whatsappDigits)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#111111] px-3 py-1.5 text-xs font-semibold text-[#FFFDF9] transition-colors hover:bg-[#2A2A2A]"

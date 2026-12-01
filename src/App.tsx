@@ -942,6 +942,8 @@ export default function App() {
           onClose={() => setInspectedId(null)}
           onAdd={handleAddItem}
           onRecordOrder={handleRecordOrder}
+          whatsappDigits={settings.whatsapp_digits}
+          businessName={settings.business_name}
         />
 
         <OrderDrawer
@@ -958,6 +960,8 @@ export default function App() {
           onRecordOrder={handleRecordOrder}
           onClearSavedOrder={handleClearSavedOrder}
           whatsappDigits={settings.whatsapp_digits}
+          businessName={settings.business_name}
+          pickupAddress={settings.address}
         />
 
         <AuthModal

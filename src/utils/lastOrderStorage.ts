@@ -1,4 +1,4 @@
-import { BUSINESS_INFO, buildWhatsAppUrl } from '../data/menu';
+import { buildWhatsAppUrl } from '../data/menu';
 
 export interface SavedWhatsAppOrder {
   message: string;
@@ -14,7 +14,7 @@ export interface SavedWhatsAppOrder {
 }
 
 const STORAGE_KEY = 'ann_bakery_last_whatsapp_order_v1';
-const OFFICIAL_WHATSAPP_PREFIX = `https://wa.me/${BUSINESS_INFO.whatsappDigits}`;
+const WHATSAPP_URL_PREFIX = 'https://wa.me/';
 
 export function loadLastWhatsAppOrder(): SavedWhatsAppOrder | null {
   if (typeof window === 'undefined') return null;
@@ -27,11 +27,9 @@ export function loadLastWhatsAppOrder(): SavedWhatsAppOrder | null {
       typeof parsed.url === 'string' &&
       typeof parsed.savedAt === 'string'
     ) {
-      const safeUrl =
-        parsed.url === OFFICIAL_WHATSAPP_PREFIX ||
-        parsed.url.startsWith(`${OFFICIAL_WHATSAPP_PREFIX}?text=`)
-          ? parsed.url
-          : buildWhatsAppUrl(parsed.message);
+      const safeUrl = parsed.url.startsWith(WHATSAPP_URL_PREFIX)
+        ? parsed.url
+        : buildWhatsAppUrl(parsed.message);
       return {
         message: parsed.message,
         url: safeUrl,

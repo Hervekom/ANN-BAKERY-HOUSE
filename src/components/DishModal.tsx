@@ -11,6 +11,7 @@ interface DishModalProps {
   onAdd: (item: MenuItem, selectedOption?: string, quantity?: number) => void;
   onRecordOrder?: (message: string, url: string, itemCount: number) => void;
   whatsappDigits?: string;
+  businessName?: string;
 }
 
 export default function DishModal({
@@ -21,6 +22,7 @@ export default function DishModal({
   onAdd,
   onRecordOrder,
   whatsappDigits,
+  businessName,
 }: DishModalProps) {
   const [imgError, setImgError] = useState(false);
   const [chosenOption, setChosenOption] = useState<string | undefined>(initialOption);
@@ -50,7 +52,7 @@ export default function DishModal({
   if (!item) return null;
 
   const directItemMessage = [
-    `Hello ${BUSINESS_INFO.name}! I would like to inquire or order:`,
+    `Hello ${businessName || BUSINESS_INFO.name}! I would like to inquire or order:`,
     `• ${qty}x ${item.name}${chosenOption ? ` (${chosenOption})` : ''}`,
     'Please confirm availability and pricing in PHP (₱).',
   ].join('\n');

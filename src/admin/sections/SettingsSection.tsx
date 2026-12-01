@@ -142,7 +142,14 @@ export default function SettingsSection({ session }: { session: AdminSessionInfo
               <TextInput
                 id={`setting-${field.key}`}
                 value={form[field.key]}
-                onChange={(e) => setForm((prev) => ({ ...prev, [field.key]: e.target.value }))}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setForm((prev) =>
+                    field.key === 'whatsapp_display'
+                      ? { ...prev, whatsapp_display: value, whatsapp_digits: value.replace(/\D/g, '') }
+                      : { ...prev, [field.key]: value },
+                  );
+                }}
               />
             </Field>
           ))}

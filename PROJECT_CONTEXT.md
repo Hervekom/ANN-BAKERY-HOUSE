@@ -533,6 +533,47 @@ nothing else in the app depends on it.
 
 ---
 
+## 6.11 FIXED — WhatsApp number: order links used a stale hard-coded value (2026-11-30)
+
+**Report:** after changing the WhatsApp number in Admin → Settings to
+`+63 998 309 3879`, the site displayed the new number, but placing an order
+redirected to the **old** number.
+
+**Root cause:** `src/components/DishModal.tsx` accepts an optional
+`whatsappDigits` prop and otherwise falls back to the static
+`BUSINESS_INFO.whatsappDigits` constant (the old `639541438031`). `App.tsx` was
+passing the live digits to `OrderDrawer` and `AuthModal` but **not** to
+`DishModal`, so the single-dish "Order on WhatsApp" button — and the order it
+records — used the bundled old number. A second stale path existed in
+`src/utils/lastOrderStorage.ts`, whose URL guard was keyed to the same hard-coded
+old number.
+
+**Change:**
+- `src/App.tsx` — pass `whatsappDigits={settings.whatsapp_digits}` (and the live
+  `business_name`) to `DishModal`; pass the live `business_name` and
+  `address` to `OrderDrawer`.
+- `src/components/DishModal.tsx` — new `businessName` prop used in the WhatsApp
+  message (falls back to the bundled constant).
+- `src/components/OrderDrawer.tsx` — new `businessName` / `pickupAddress` props
+  used in the order message; the "Reopen WhatsApp" link is now rebuilt from the
+  saved message with the **live** digits instead of trusting the stored URL.
+- `src/utils/lastOrderStorage.ts` — the URL guard now accepts any
+  `https://wa.me/…` link instead of a single hard-coded number.
+- `src/admin/sections/SettingsSection.tsx` — editing the displayed WhatsApp
+  number now auto-syncs the digit-only field, so the number shown and the number
+  used for `wa.me` links can no longer diverge.
+
+**Lesson:** components must never fall back to a bundled constant for values the
+admin can edit; the live `settings` value has to be threaded to every consumer.
+
+**Note for the owner:** if the amount stored in `site_settings` still has an old
+`whatsapp_digits` value, open Admin → Settings and re-enter the WhatsApp number
+(the digits field fills automatically), then Save.
+
+**Verification:** `npm run lint` → 0 errors; `npm run build` → success.
+
+---
+
 ## 7. Ongoing pricing task and progress (unchanged by the cart fix)
 
 **Task:** Make product prices display correctly end to end.
