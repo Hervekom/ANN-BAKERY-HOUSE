@@ -28,6 +28,9 @@ export interface ProductRow {
   full_description: string | null;
   image_path: string | null;
   price_php: number | null;
+  /** Lower/upper bounds of an indicative price range (both NULL = fixed price). */
+  price_min_php: number | null;
+  price_max_php: number | null;
   is_available: boolean;
   display_order: number;
   created_at: string;

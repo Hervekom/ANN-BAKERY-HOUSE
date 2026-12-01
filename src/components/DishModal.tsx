@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { MessageCircle, Minus, Plus, UtensilsCrossed, X } from 'lucide-react';
-import { BUSINESS_INFO, MenuItem, buildWhatsAppUrl, formatPhp, getUnitPrice } from '../data/menu';
+import { BUSINESS_INFO, MenuItem, buildWhatsAppUrl, formatPhp, getPriceRange, getUnitPrice } from '../data/menu';
 import PriceLabel from './PriceLabel';
 
 interface DishModalProps {
@@ -50,6 +50,9 @@ export default function DishModal({
   }, [item, onClose]);
 
   if (!item) return null;
+
+  const unitPrice = getUnitPrice(item, chosenOption);
+  const priceRange = getPriceRange(item);
 
   const directItemMessage = [
     `Hello ${businessName || BUSINESS_INFO.name}! I would like to inquire or order:`,
@@ -116,7 +119,11 @@ export default function DishModal({
           </h2>
 
           <p className="mt-1.5 mb-3 text-base font-bold text-[#111111]">
-            <PriceLabel pricePhp={getUnitPrice(item, chosenOption)} />
+            <PriceLabel
+              pricePhp={unitPrice}
+              minPrice={unitPrice === null ? priceRange.min : undefined}
+              maxPrice={unitPrice === null ? priceRange.max : undefined}
+            />
           </p>
 
           <p className="mb-5 text-sm leading-relaxed text-[#5C5952]">

@@ -574,6 +574,45 @@ admin can edit; the live `settings` value has to be threaded to every consumer.
 
 ---
 
+## 6.12 ADDED — Fixed price OR explicit price range (min–max) per dish (2026-12-01)
+
+**Report:** some dishes do not have a single price — e.g. Brochette Beef is
+"from ₱50 to ₱500". The owner asked to keep the ability to set a **fixed price**
+on a dish and also to set a **range**.
+
+**Change:**
+- `supabase/migrations/008_price_range.sql` *(new, applied manually by the
+  owner)* — adds two nullable columns to `products`: `price_min_php` /
+  `price_max_php` (`numeric(10,2)`, `≥ 0`), plus a `products_price_range_check`
+  constraint (`max ≥ min` when both are set). No RLS change.
+- Two pricing modes per product:
+  - **Fixed price** → `price_php` set, `price_min_php`/`price_max_php` NULL.
+  - **Price range** → `price_php` NULL, `price_min_php` + `price_max_php` set.
+- `src/lib/dbTypes.ts` / `src/lib/adminData.ts` — `ProductRow` / `ProductInput`
+  carry `price_min_php` / `price_max_php`.
+- `src/data/menu.ts` — `MenuItem` gains optional `priceMinPhp` / `priceMaxPhp`;
+  `getPriceRange()` now returns the **explicit** range when set and otherwise
+  falls back to the previous automatic base+variant calculation.
+- `src/lib/content.ts` — `toMenuItem()` maps the two new columns.
+- `src/admin/sections/ProductsSection.tsx` — a "Fixed price / Price range"
+  toggle; range mode shows **From (₱)** / **To (₱)** (both required, To ≥ From).
+  Saving in range mode writes `price_php = NULL`; saving in fixed mode clears
+  the two range columns. The product list previews the range as "₱50 - ₱500".
+- `src/components/DishModal.tsx` / `src/components/ShareMenu.tsx` — show the
+  range when a dish has no single unit price.
+- `PriceLabel` already supported `minPrice`/`maxPrice` (used by `MenuCard`), so
+  the menu card needed no change.
+
+**Order semantics (agreed):** a range is **indicative only**. Because
+`place_order()` reads `price_php` server-side, a range-priced dish (whose
+`price_php` is NULL) is treated exactly like today's "price to be confirmed":
+no price is ever invented and the order total stays NULL until the real price is
+agreed on WhatsApp. No change to the RPC was required.
+
+**Verification:** `npm run lint` → 0 errors; `npm run build` → success.
+
+---
+
 ## 7. Ongoing pricing task and progress (unchanged by the cart fix)
 
 **Task:** Make product prices display correctly end to end.

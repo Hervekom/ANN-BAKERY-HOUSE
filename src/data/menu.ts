@@ -21,6 +21,9 @@ export interface MenuItem {
   name: string;
   category: MenuCategory;
   pricePhp: number | null;
+  /** Optional explicit price range (both set = the dish shows "₱min - ₱max"). */
+  priceMinPhp?: number | null;
+  priceMaxPhp?: number | null;
   options?: MenuItemOption[];
   optionLabel?: string;
   shortDescription: string;
@@ -70,9 +73,20 @@ export function formatPhp(amount: number | null): string {
 }
 
 /**
- * Calculates the price range for an item based on its base price and options.
+ * Calculates the price range shown for an item.
+ *
+ * An explicit range set by the owner (priceMinPhp/priceMaxPhp) takes
+ * precedence. Otherwise the range is derived automatically from the base price
+ * and the variant prices, as before.
  */
 export function getPriceRange(item: MenuItem): { min: number | null; max: number | null } {
+  // Explicit owner-defined range (both bounds are set together in the admin).
+  const explicitMin = item.priceMinPhp ?? null;
+  const explicitMax = item.priceMaxPhp ?? null;
+  if (explicitMin !== null || explicitMax !== null) {
+    return { min: explicitMin ?? explicitMax, max: explicitMax ?? explicitMin };
+  }
+
   const prices: number[] = [];
   
   if (item.pricePhp !== null) {

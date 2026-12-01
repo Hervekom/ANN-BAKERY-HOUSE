@@ -266,6 +266,8 @@ function toMenuItem(
     name: product.name,
     category: categoryName,
     pricePhp: product.price_php,
+    priceMinPhp: product.price_min_php,
+    priceMaxPhp: product.price_max_php,
     optionLabel: groupLabel,
     options: groupOptions.length > 0 ? groupOptions : undefined,
     shortDescription: product.short_description ?? '',

@@ -128,6 +128,8 @@ export interface ProductInput {
   full_description: string | null;
   image_path: string | null;
   price_php: number | null;
+  price_min_php: number | null;
+  price_max_php: number | null;
   is_available: boolean;
   display_order: number;
 }

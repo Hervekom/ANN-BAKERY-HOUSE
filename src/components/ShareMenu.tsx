@@ -9,7 +9,7 @@ import {
   MessageSquare,
   Utensils,
 } from 'lucide-react';
-import { BUSINESS_INFO, MenuItem, formatPhp } from '../data/menu';
+import { BUSINESS_INFO, MenuItem, formatPhp, getPriceRange } from '../data/menu';
 
 interface ShareMenuProps {
   open: boolean;
@@ -27,10 +27,14 @@ export default function ShareMenu({ open, onClose, item }: ShareMenuProps) {
 
   const shareTitle = item ? item.name : BUSINESS_INFO.name;
 
+  const range = item ? getPriceRange(item) : null;
+  const priceSnippet =
+    range && range.min !== null && range.max !== null
+      ? ` (${range.min === range.max ? formatPhp(range.min) : `${formatPhp(range.min)} - ${formatPhp(range.max)}`})`
+      : '';
+
   const shareText = item
-    ? `Check out this delicious ${item.name}${
-        item.pricePhp ? ` (${formatPhp(item.pricePhp)})` : ''
-      } from ${BUSINESS_INFO.name}!`
+    ? `Check out this delicious ${item.name}${priceSnippet} from ${BUSINESS_INFO.name}!`
     : `Discover ${BUSINESS_INFO.name} — Authentic Flavors. Homemade with Love.`;
 
   useEffect(() => {

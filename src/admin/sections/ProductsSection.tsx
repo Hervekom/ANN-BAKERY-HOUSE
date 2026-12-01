@@ -55,7 +55,10 @@ interface ProductFormState {
   short_description: string;
   full_description: string;
   image_path: string;
+  priceMode: 'fixed' | 'range';
   price: string;
+  priceMin: string;
+  priceMax: string;
   is_available: boolean;
   slugTouched: boolean;
   groups: VariantGroupForm[];
@@ -71,6 +74,7 @@ function toFormState(product: ProductWithRelations): ProductFormState {
     });
     byGroup.set(option.group_label, list);
   }
+  const hasRange = product.price_min_php !== null || product.price_max_php !== null;
   return {
     id: product.id,
     name: product.name,
@@ -79,7 +83,10 @@ function toFormState(product: ProductWithRelations): ProductFormState {
     short_description: product.short_description ?? '',
     full_description: product.full_description ?? '',
     image_path: product.image_path ?? '',
+    priceMode: hasRange ? 'range' : 'fixed',
     price: product.price_php === null ? '' : String(product.price_php),
+    priceMin: product.price_min_php === null ? '' : String(product.price_min_php),
+    priceMax: product.price_max_php === null ? '' : String(product.price_max_php),
     is_available: product.is_available,
     slugTouched: true,
     groups: [...byGroup.entries()].map(([label, options]) => ({ label, options })),
@@ -95,7 +102,10 @@ function emptyForm(categoryId: string): ProductFormState {
     short_description: '',
     full_description: '',
     image_path: '',
+    priceMode: 'fixed',
     price: '',
+    priceMin: '',
+    priceMax: '',
     is_available: true,
     slugTouched: false,
     groups: [],
@@ -152,9 +162,29 @@ export default function ProductsSection({ session }: { session: AdminSessionInfo
     }
     const priceTrim = form.price.trim();
     const price = priceTrim === '' ? null : Number(priceTrim);
-    if (price !== null && (!Number.isFinite(price) || price < 0)) {
-      setError('The price must be a valid number that is zero or greater, or left empty for “Price not available”.');
-      return;
+    const minTrim = form.priceMin.trim();
+    const maxTrim = form.priceMax.trim();
+    const priceMin = minTrim === '' ? null : Number(minTrim);
+    const priceMax = maxTrim === '' ? null : Number(maxTrim);
+
+    if (form.priceMode === 'fixed') {
+      if (price !== null && (!Number.isFinite(price) || price < 0)) {
+        setError('The price must be a valid number that is zero or greater, or left empty for “Price not available”.');
+        return;
+      }
+    } else {
+      if (priceMin === null || priceMax === null) {
+        setError('A price range requires both a minimum and a maximum price.');
+        return;
+      }
+      if (!Number.isFinite(priceMin) || !Number.isFinite(priceMax) || priceMin < 0 || priceMax < 0) {
+        setError('The price range values must be valid numbers that are zero or greater.');
+        return;
+      }
+      if (priceMax < priceMin) {
+        setError('The maximum price must be greater than or equal to the minimum price.');
+        return;
+      }
     }
 
     // Variant prices are optional, but when provided they must be valid
@@ -180,7 +210,9 @@ export default function ProductsSection({ session }: { session: AdminSessionInfo
       short_description: form.short_description.trim() || null,
       full_description: form.full_description.trim() || null,
       image_path: form.image_path.trim() || null,
-      price_php: price,
+      price_php: form.priceMode === 'fixed' ? price : null,
+      price_min_php: form.priceMode === 'range' ? priceMin : null,
+      price_max_php: form.priceMode === 'range' ? priceMax : null,
       is_available: form.is_available,
       display_order: form.id
         ? products.find((p) => p.id === form.id)?.display_order ?? products.length + 1
@@ -334,7 +366,9 @@ export default function ProductsSection({ session }: { session: AdminSessionInfo
                     <p className="mt-0.5 truncate text-xs text-[#5C5952]">
                       {product.categories?.name ?? 'Uncategorised'} ·{' '}
                       <span className="tabular-nums font-semibold text-[#111111]">
-                        {formatPhp(product.price_php)}
+                        {product.price_min_php !== null && product.price_max_php !== null
+                          ? `${formatPhp(product.price_min_php)} - ${formatPhp(product.price_max_php)}`
+                          : formatPhp(product.price_php)}
                       </span>
                       {product.product_options.length > 0 &&
                         ` · ${product.product_options.length} variant${
@@ -458,21 +492,94 @@ export default function ProductsSection({ session }: { session: AdminSessionInfo
             </Field>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field
-                label="Price in PHP (₱)"
-                htmlFor="prod-price"
-                hint="Leave empty to display “Price not available”."
-              >
-                <TextInput
-                  id="prod-price"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={form.price}
-                  onChange={(e) => setForm((prev) => (prev ? { ...prev, price: e.target.value } : prev))}
-                  placeholder="Price not available"
-                />
-              </Field>
+              <div className="space-y-3">
+                <div>
+                  <p className="mb-1.5 text-xs font-semibold text-[#111111]">Pricing</p>
+                  <div
+                    role="group"
+                    aria-label="Pricing mode"
+                    className="inline-flex rounded-lg border border-[#DDD4BE] bg-[#FAF6EE] p-0.5"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={form.priceMode === 'fixed'}
+                      onClick={() => setForm((prev) => (prev ? { ...prev, priceMode: 'fixed' } : prev))}
+                      className={`min-h-[34px] rounded-md px-3 text-xs font-semibold transition-colors ${
+                        form.priceMode === 'fixed'
+                          ? 'bg-[#7E22CE] text-[#FFFDF9] hover:bg-[#6B21A8]'
+                          : 'text-[#5C5952] hover:text-[#111111]'
+                      }`}
+                    >
+                      Fixed price
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={form.priceMode === 'range'}
+                      onClick={() => setForm((prev) => (prev ? { ...prev, priceMode: 'range' } : prev))}
+                      className={`min-h-[34px] rounded-md px-3 text-xs font-semibold transition-colors ${
+                        form.priceMode === 'range'
+                          ? 'bg-[#7E22CE] text-[#FFFDF9] hover:bg-[#6B21A8]'
+                          : 'text-[#5C5952] hover:text-[#111111]'
+                      }`}
+                    >
+                      Price range
+                    </button>
+                  </div>
+                </div>
+
+                {form.priceMode === 'fixed' ? (
+                  <Field
+                    label="Price in PHP (₱)"
+                    htmlFor="prod-price"
+                    hint="Leave empty to display “Price not available”."
+                  >
+                    <TextInput
+                      id="prod-price"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={form.price}
+                      onChange={(e) => setForm((prev) => (prev ? { ...prev, price: e.target.value } : prev))}
+                      placeholder="Price not available"
+                    />
+                  </Field>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-2 gap-3">
+                      <Field label="From (₱)" htmlFor="prod-price-min">
+                        <TextInput
+                          id="prod-price-min"
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={form.priceMin}
+                          onChange={(e) =>
+                            setForm((prev) => (prev ? { ...prev, priceMin: e.target.value } : prev))
+                          }
+                          placeholder="50"
+                        />
+                      </Field>
+                      <Field label="To (₱)" htmlFor="prod-price-max">
+                        <TextInput
+                          id="prod-price-max"
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={form.priceMax}
+                          onChange={(e) =>
+                            setForm((prev) => (prev ? { ...prev, priceMax: e.target.value } : prev))
+                          }
+                          placeholder="500"
+                        />
+                      </Field>
+                    </div>
+                    <p className="text-xs leading-relaxed text-[#5C5952]">
+                      The menu shows a range (e.g. “₱50 - ₱500”). Ranges are indicative — the exact
+                      price is confirmed on WhatsApp.
+                    </p>
+                  </>
+                )}
+              </div>
 
               <ImageField
                 label="Product image"
